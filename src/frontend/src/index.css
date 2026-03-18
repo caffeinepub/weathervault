@@ -1,0 +1,183 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --radius: 1rem;
+    /* Blue #4F86C6 → oklch(0.60 0.13 240) */
+    /* Purple #8A74C9 → oklch(0.57 0.15 290) */
+    --background: 0.97 0.005 250;
+    --foreground: 0.17 0.01 260;
+    --card: 1 0 0;
+    --card-foreground: 0.17 0.01 260;
+    --popover: 1 0 0;
+    --popover-foreground: 0.17 0.01 260;
+    --primary: 0.6 0.13 240;
+    --primary-foreground: 1 0 0;
+    --secondary: 0.57 0.15 290;
+    --secondary-foreground: 1 0 0;
+    --muted: 0.94 0.01 250;
+    --muted-foreground: 0.5 0.02 265;
+    --accent: 0.94 0.015 265;
+    --accent-foreground: 0.17 0.01 260;
+    --destructive: 0.577 0.245 27.325;
+    --destructive-foreground: 1 0 0;
+    --border: 0.9 0.01 250;
+    --input: 0.92 0.01 250;
+    --ring: 0.6 0.13 240;
+    --chart-1: 0.6 0.13 240;
+    --chart-2: 0.57 0.15 290;
+    --chart-3: 0.65 0.18 200;
+    --chart-4: 0.7 0.12 160;
+    --chart-5: 0.75 0.1 60;
+    --sidebar: 0.97 0.005 250;
+    --sidebar-foreground: 0.17 0.01 260;
+    --sidebar-primary: 0.6 0.13 240;
+    --sidebar-primary-foreground: 1 0 0;
+    --sidebar-accent: 0.94 0.01 250;
+    --sidebar-accent-foreground: 0.17 0.01 260;
+    --sidebar-border: 0.9 0.01 250;
+    --sidebar-ring: 0.6 0.13 240;
+
+    /* App-specific weather gradient colors */
+    --weather-blue: oklch(0.6 0.13 240);
+    --weather-purple: oklch(0.57 0.15 290);
+    --weather-blue-light: oklch(0.72 0.11 235);
+    --weather-purple-light: oklch(0.7 0.12 285);
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Inter", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer utilities {
+  .weather-gradient {
+    background: linear-gradient(
+      135deg,
+      var(--weather-blue) 0%,
+      var(--weather-purple) 100%
+    );
+  }
+
+  .weather-gradient-light {
+    background: linear-gradient(
+      135deg,
+      var(--weather-blue-light) 0%,
+      var(--weather-purple-light) 100%
+    );
+  }
+
+  .message-gradient {
+    background: linear-gradient(
+      135deg,
+      oklch(0.6 0.13 240) 0%,
+      oklch(0.57 0.15 290) 100%
+    );
+  }
+
+  .glass-card {
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .glass-card-dark {
+    background: rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translateX(-8px);
+  }
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.35s ease-out forwards;
+}
+
+.animate-slide-in-up {
+  animation: slideInUp 0.4s ease-out forwards;
+}
+
+.animate-shake {
+  animation: shake 0.5s ease-in-out;
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 0.3s ease-in-out;
+}
