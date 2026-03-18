@@ -14,19 +14,6 @@ export const UserRole = IDL.Variant({
   'guest' : IDL.Null,
 });
 export const UserProfile = IDL.Record({ 'name' : IDL.Text });
-export const Conversation = IDL.Record({
-  'id' : IDL.Text,
-  'name' : IDL.Text,
-  'lastMessage' : IDL.Text,
-  'lastTimestamp' : IDL.Int,
-});
-export const Message = IDL.Record({
-  'id' : IDL.Text,
-  'content' : IDL.Text,
-  'sender' : IDL.Text,
-  'conversationId' : IDL.Text,
-  'timestamp' : IDL.Int,
-});
 export const http_header = IDL.Record({
   'value' : IDL.Text,
   'name' : IDL.Text,
@@ -45,6 +32,25 @@ export const TransformationOutput = IDL.Record({
   'body' : IDL.Vec(IDL.Nat8),
   'headers' : IDL.Vec(http_header),
 });
+export const DirectMessage = IDL.Record({
+  'id' : IDL.Text,
+  'sender' : IDL.Principal,
+  'recipient' : IDL.Principal,
+  'content' : IDL.Text,
+  'attachmentUrl' : IDL.Opt(IDL.Text),
+  'timestamp' : IDL.Int,
+});
+export const ConversationSummary = IDL.Record({
+  'user' : IDL.Principal,
+  'userName' : IDL.Text,
+  'lastMessage' : IDL.Text,
+  'lastTimestamp' : IDL.Int,
+});
+export const InviteCode = IDL.Record({
+  'code' : IDL.Text,
+  'created' : IDL.Int,
+  'used' : IDL.Bool,
+});
 
 export const idlService = IDL.Service({
   '_initializeAccessControlWithSecret' : IDL.Func([IDL.Text], [], []),
@@ -54,26 +60,27 @@ export const idlService = IDL.Service({
       [IDL.Variant({ 'ok' : IDL.Null, 'err' : IDL.Text })],
       [],
     ),
-  'createConversation' : IDL.Func([IDL.Text], [IDL.Text], []),
+  'createInviteCode' : IDL.Func([IDL.Text], [], []),
   'fetchWeather' : IDL.Func([IDL.Float64, IDL.Float64], [IDL.Text], []),
-  'getCallerUserProfile' : IDL.Func([], [IDL.Opt(UserProfile)], ['query']),
+  'getAllUsers' : IDL.Func([], [IDL.Vec(IDL.Tuple(IDL.Principal, UserProfile))], ['query']),
   'getCallerUserRole' : IDL.Func([], [UserRole], ['query']),
-  'getConversations' : IDL.Func([], [IDL.Vec(Conversation)], ['query']),
-  'getMessages' : IDL.Func([IDL.Text], [IDL.Vec(Message)], ['query']),
-  'getUserProfile' : IDL.Func(
-      [IDL.Principal],
-      [IDL.Opt(UserProfile)],
-      ['query'],
-    ),
-  'init' : IDL.Func([], [], []),
+  'getDirectMessages' : IDL.Func([IDL.Principal], [IDL.Vec(DirectMessage)], ['query']),
+  'getInviteCodes' : IDL.Func([], [IDL.Vec(InviteCode)], ['query']),
+  'getMyConversations' : IDL.Func([], [IDL.Vec(ConversationSummary)], ['query']),
+  'getMyProfile' : IDL.Func([], [IDL.Opt(UserProfile)], ['query']),
   'isCallerAdmin' : IDL.Func([], [IDL.Bool], ['query']),
-  'saveCallerUserProfile' : IDL.Func([UserProfile], [], []),
-  'sendMessage' : IDL.Func([IDL.Text, IDL.Text, IDL.Text], [IDL.Text], []),
+  'registerWithInvite' : IDL.Func(
+      [IDL.Text, IDL.Text],
+      [IDL.Variant({ 'ok' : IDL.Null, 'err' : IDL.Text })],
+      [],
+    ),
+  'sendDirectMessage' : IDL.Func([IDL.Principal, IDL.Text, IDL.Opt(IDL.Text)], [IDL.Text], []),
   'transform' : IDL.Func(
       [TransformationInput],
       [TransformationOutput],
       ['query'],
     ),
+  'updateMyProfile' : IDL.Func([UserProfile], [], []),
   'verifyPin' : IDL.Func([IDL.Text], [IDL.Bool], ['query']),
 });
 
@@ -86,19 +93,6 @@ export const idlFactory = ({ IDL }) => {
     'guest' : IDL.Null,
   });
   const UserProfile = IDL.Record({ 'name' : IDL.Text });
-  const Conversation = IDL.Record({
-    'id' : IDL.Text,
-    'name' : IDL.Text,
-    'lastMessage' : IDL.Text,
-    'lastTimestamp' : IDL.Int,
-  });
-  const Message = IDL.Record({
-    'id' : IDL.Text,
-    'content' : IDL.Text,
-    'sender' : IDL.Text,
-    'conversationId' : IDL.Text,
-    'timestamp' : IDL.Int,
-  });
   const http_header = IDL.Record({ 'value' : IDL.Text, 'name' : IDL.Text });
   const http_request_result = IDL.Record({
     'status' : IDL.Nat,
@@ -114,7 +108,26 @@ export const idlFactory = ({ IDL }) => {
     'body' : IDL.Vec(IDL.Nat8),
     'headers' : IDL.Vec(http_header),
   });
-  
+  const DirectMessage = IDL.Record({
+    'id' : IDL.Text,
+    'sender' : IDL.Principal,
+    'recipient' : IDL.Principal,
+    'content' : IDL.Text,
+    'attachmentUrl' : IDL.Opt(IDL.Text),
+    'timestamp' : IDL.Int,
+  });
+  const ConversationSummary = IDL.Record({
+    'user' : IDL.Principal,
+    'userName' : IDL.Text,
+    'lastMessage' : IDL.Text,
+    'lastTimestamp' : IDL.Int,
+  });
+  const InviteCode = IDL.Record({
+    'code' : IDL.Text,
+    'created' : IDL.Int,
+    'used' : IDL.Bool,
+  });
+
   return IDL.Service({
     '_initializeAccessControlWithSecret' : IDL.Func([IDL.Text], [], []),
     'assignCallerUserRole' : IDL.Func([IDL.Principal, UserRole], [], []),
@@ -123,26 +136,27 @@ export const idlFactory = ({ IDL }) => {
         [IDL.Variant({ 'ok' : IDL.Null, 'err' : IDL.Text })],
         [],
       ),
-    'createConversation' : IDL.Func([IDL.Text], [IDL.Text], []),
+    'createInviteCode' : IDL.Func([IDL.Text], [], []),
     'fetchWeather' : IDL.Func([IDL.Float64, IDL.Float64], [IDL.Text], []),
-    'getCallerUserProfile' : IDL.Func([], [IDL.Opt(UserProfile)], ['query']),
+    'getAllUsers' : IDL.Func([], [IDL.Vec(IDL.Tuple(IDL.Principal, UserProfile))], ['query']),
     'getCallerUserRole' : IDL.Func([], [UserRole], ['query']),
-    'getConversations' : IDL.Func([], [IDL.Vec(Conversation)], ['query']),
-    'getMessages' : IDL.Func([IDL.Text], [IDL.Vec(Message)], ['query']),
-    'getUserProfile' : IDL.Func(
-        [IDL.Principal],
-        [IDL.Opt(UserProfile)],
-        ['query'],
-      ),
-    'init' : IDL.Func([], [], []),
+    'getDirectMessages' : IDL.Func([IDL.Principal], [IDL.Vec(DirectMessage)], ['query']),
+    'getInviteCodes' : IDL.Func([], [IDL.Vec(InviteCode)], ['query']),
+    'getMyConversations' : IDL.Func([], [IDL.Vec(ConversationSummary)], ['query']),
+    'getMyProfile' : IDL.Func([], [IDL.Opt(UserProfile)], ['query']),
     'isCallerAdmin' : IDL.Func([], [IDL.Bool], ['query']),
-    'saveCallerUserProfile' : IDL.Func([UserProfile], [], []),
-    'sendMessage' : IDL.Func([IDL.Text, IDL.Text, IDL.Text], [IDL.Text], []),
+    'registerWithInvite' : IDL.Func(
+        [IDL.Text, IDL.Text],
+        [IDL.Variant({ 'ok' : IDL.Null, 'err' : IDL.Text })],
+        [],
+      ),
+    'sendDirectMessage' : IDL.Func([IDL.Principal, IDL.Text, IDL.Opt(IDL.Text)], [IDL.Text], []),
     'transform' : IDL.Func(
         [TransformationInput],
         [TransformationOutput],
         ['query'],
       ),
+    'updateMyProfile' : IDL.Func([UserProfile], [], []),
     'verifyPin' : IDL.Func([IDL.Text], [IDL.Bool], ['query']),
   });
 };

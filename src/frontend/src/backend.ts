@@ -103,25 +103,31 @@ export interface TransformationInput {
     context: Uint8Array;
     response: http_request_result;
 }
-export interface Message {
-    id: string;
-    content: string;
-    sender: string;
-    conversationId: string;
-    timestamp: bigint;
-}
-export interface Conversation {
-    id: string;
-    name: string;
-    lastMessage: string;
-    lastTimestamp: bigint;
-}
 export interface UserProfile {
     name: string;
 }
 export interface http_header {
     value: string;
     name: string;
+}
+export interface DirectMessage {
+    id: string;
+    sender: Principal;
+    recipient: Principal;
+    content: string;
+    attachmentUrl: string | null;
+    timestamp: bigint;
+}
+export interface ConversationSummary {
+    user: Principal;
+    userName: string;
+    lastMessage: string;
+    lastTimestamp: bigint;
+}
+export interface InviteCode {
+    code: string;
+    created: bigint;
+    used: boolean;
 }
 export enum UserRole {
     admin = "admin",
@@ -138,21 +144,28 @@ export interface backendInterface {
         __kind__: "err";
         err: string;
     }>;
-    createConversation(name: string): Promise<string>;
+    createInviteCode(code: string): Promise<void>;
     fetchWeather(lat: number, lon: number): Promise<string>;
-    getCallerUserProfile(): Promise<UserProfile | null>;
+    getAllUsers(): Promise<Array<[Principal, UserProfile]>>;
     getCallerUserRole(): Promise<UserRole>;
-    getConversations(): Promise<Array<Conversation>>;
-    getMessages(conversationId: string): Promise<Array<Message>>;
-    getUserProfile(user: Principal): Promise<UserProfile | null>;
-    init(): Promise<void>;
+    getDirectMessages(otherUser: Principal): Promise<Array<DirectMessage>>;
+    getInviteCodes(): Promise<Array<InviteCode>>;
+    getMyConversations(): Promise<Array<ConversationSummary>>;
+    getMyProfile(): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
-    saveCallerUserProfile(profile: UserProfile): Promise<void>;
-    sendMessage(conversationId: string, sender: string, content: string): Promise<string>;
+    registerWithInvite(inviteCode: string, username: string): Promise<{
+        __kind__: "ok";
+        ok: null;
+    } | {
+        __kind__: "err";
+        err: string;
+    }>;
+    sendDirectMessage(recipient: Principal, content: string, attachmentUrl: string | null): Promise<string>;
     transform(input: TransformationInput): Promise<TransformationOutput>;
+    updateMyProfile(profile: UserProfile): Promise<void>;
     verifyPin(pinInput: string): Promise<boolean>;
 }
-import type { UserProfile as _UserProfile, UserRole as _UserRole } from "./declarations/backend.did.d.ts";
+import type { UserProfile as _UserProfile, UserRole as _UserRole, DirectMessage as _DirectMessage, ConversationSummary as _ConversationSummary, InviteCode as _InviteCode } from "./declarations/backend.did.d.ts";
 export class Backend implements backendInterface {
     constructor(private actor: ActorSubclass<_SERVICE>, private _uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, private _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, private processError?: (error: unknown) => never){}
     async _initializeAccessControlWithSecret(arg0: string): Promise<void> {
@@ -172,14 +185,14 @@ export class Backend implements backendInterface {
     async assignCallerUserRole(arg0: Principal, arg1: UserRole): Promise<void> {
         if (this.processError) {
             try {
-                const result = await this.actor.assignCallerUserRole(arg0, to_candid_UserRole_n1(this._uploadFile, this._downloadFile, arg1));
+                const result = await this.actor.assignCallerUserRole(arg0, to_candid_UserRole(this._uploadFile, this._downloadFile, arg1));
                 return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.assignCallerUserRole(arg0, to_candid_UserRole_n1(this._uploadFile, this._downloadFile, arg1));
+            const result = await this.actor.assignCallerUserRole(arg0, to_candid_UserRole(this._uploadFile, this._downloadFile, arg1));
             return result;
         }
     }
@@ -193,27 +206,27 @@ export class Backend implements backendInterface {
         if (this.processError) {
             try {
                 const result = await this.actor.changePin(arg0, arg1);
-                return from_candid_variant_n3(this._uploadFile, this._downloadFile, result);
+                return from_candid_variant_ok_err(this._uploadFile, this._downloadFile, result);
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
             const result = await this.actor.changePin(arg0, arg1);
-            return from_candid_variant_n3(this._uploadFile, this._downloadFile, result);
+            return from_candid_variant_ok_err(this._uploadFile, this._downloadFile, result);
         }
     }
-    async createConversation(arg0: string): Promise<string> {
+    async createInviteCode(arg0: string): Promise<void> {
         if (this.processError) {
             try {
-                const result = await this.actor.createConversation(arg0);
+                const result = await this.actor.createInviteCode(arg0);
                 return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.createConversation(arg0);
+            const result = await this.actor.createInviteCode(arg0);
             return result;
         }
     }
@@ -231,88 +244,88 @@ export class Backend implements backendInterface {
             return result;
         }
     }
-    async getCallerUserProfile(): Promise<UserProfile | null> {
+    async getAllUsers(): Promise<Array<[Principal, UserProfile]>> {
         if (this.processError) {
             try {
-                const result = await this.actor.getCallerUserProfile();
-                return from_candid_opt_n4(this._uploadFile, this._downloadFile, result);
+                const result = await this.actor.getAllUsers();
+                return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.getCallerUserProfile();
-            return from_candid_opt_n4(this._uploadFile, this._downloadFile, result);
+            const result = await this.actor.getAllUsers();
+            return result;
         }
     }
     async getCallerUserRole(): Promise<UserRole> {
         if (this.processError) {
             try {
                 const result = await this.actor.getCallerUserRole();
-                return from_candid_UserRole_n5(this._uploadFile, this._downloadFile, result);
+                return from_candid_UserRole(this._uploadFile, this._downloadFile, result);
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
             const result = await this.actor.getCallerUserRole();
-            return from_candid_UserRole_n5(this._uploadFile, this._downloadFile, result);
+            return from_candid_UserRole(this._uploadFile, this._downloadFile, result);
         }
     }
-    async getConversations(): Promise<Array<Conversation>> {
+    async getDirectMessages(arg0: Principal): Promise<Array<DirectMessage>> {
         if (this.processError) {
             try {
-                const result = await this.actor.getConversations();
+                const result = await this.actor.getDirectMessages(arg0);
+                return result.map(m => from_candid_DirectMessage(m));
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getDirectMessages(arg0);
+            return result.map(m => from_candid_DirectMessage(m));
+        }
+    }
+    async getInviteCodes(): Promise<Array<InviteCode>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getInviteCodes();
                 return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.getConversations();
+            const result = await this.actor.getInviteCodes();
             return result;
         }
     }
-    async getMessages(arg0: string): Promise<Array<Message>> {
+    async getMyConversations(): Promise<Array<ConversationSummary>> {
         if (this.processError) {
             try {
-                const result = await this.actor.getMessages(arg0);
+                const result = await this.actor.getMyConversations();
                 return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.getMessages(arg0);
+            const result = await this.actor.getMyConversations();
             return result;
         }
     }
-    async getUserProfile(arg0: Principal): Promise<UserProfile | null> {
+    async getMyProfile(): Promise<UserProfile | null> {
         if (this.processError) {
             try {
-                const result = await this.actor.getUserProfile(arg0);
-                return from_candid_opt_n4(this._uploadFile, this._downloadFile, result);
+                const result = await this.actor.getMyProfile();
+                return from_candid_opt_UserProfile(this._uploadFile, this._downloadFile, result);
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.getUserProfile(arg0);
-            return from_candid_opt_n4(this._uploadFile, this._downloadFile, result);
-        }
-    }
-    async init(): Promise<void> {
-        if (this.processError) {
-            try {
-                const result = await this.actor.init();
-                return result;
-            } catch (e) {
-                this.processError(e);
-                throw new Error("unreachable");
-            }
-        } else {
-            const result = await this.actor.init();
-            return result;
+            const result = await this.actor.getMyProfile();
+            return from_candid_opt_UserProfile(this._uploadFile, this._downloadFile, result);
         }
     }
     async isCallerAdmin(): Promise<boolean> {
@@ -329,31 +342,37 @@ export class Backend implements backendInterface {
             return result;
         }
     }
-    async saveCallerUserProfile(arg0: UserProfile): Promise<void> {
+    async registerWithInvite(arg0: string, arg1: string): Promise<{
+        __kind__: "ok";
+        ok: null;
+    } | {
+        __kind__: "err";
+        err: string;
+    }> {
         if (this.processError) {
             try {
-                const result = await this.actor.saveCallerUserProfile(arg0);
-                return result;
+                const result = await this.actor.registerWithInvite(arg0, arg1);
+                return from_candid_variant_ok_err(this._uploadFile, this._downloadFile, result);
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.saveCallerUserProfile(arg0);
-            return result;
+            const result = await this.actor.registerWithInvite(arg0, arg1);
+            return from_candid_variant_ok_err(this._uploadFile, this._downloadFile, result);
         }
     }
-    async sendMessage(arg0: string, arg1: string, arg2: string): Promise<string> {
+    async sendDirectMessage(arg0: Principal, arg1: string, arg2: string | null): Promise<string> {
         if (this.processError) {
             try {
-                const result = await this.actor.sendMessage(arg0, arg1, arg2);
+                const result = await this.actor.sendDirectMessage(arg0, arg1, arg2 == null ? [] : [arg2]);
                 return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.sendMessage(arg0, arg1, arg2);
+            const result = await this.actor.sendDirectMessage(arg0, arg1, arg2 == null ? [] : [arg2]);
             return result;
         }
     }
@@ -368,6 +387,20 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.transform(arg0);
+            return result;
+        }
+    }
+    async updateMyProfile(arg0: UserProfile): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.updateMyProfile(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.updateMyProfile(arg0);
             return result;
         }
     }
@@ -386,57 +419,27 @@ export class Backend implements backendInterface {
         }
     }
 }
-function from_candid_UserRole_n5(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: _UserRole): UserRole {
-    return from_candid_variant_n6(_uploadFile, _downloadFile, value);
-}
-function from_candid_opt_n4(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: [] | [_UserProfile]): UserProfile | null {
-    return value.length === 0 ? null : value[0];
-}
-function from_candid_variant_n3(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: {
-    ok: null;
-} | {
-    err: string;
-}): {
-    __kind__: "ok";
-    ok: null;
-} | {
-    __kind__: "err";
-    err: string;
-} {
-    return "ok" in value ? {
-        __kind__: "ok",
-        ok: value.ok
-    } : "err" in value ? {
-        __kind__: "err",
-        err: value.err
-    } : value;
-}
-function from_candid_variant_n6(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: {
-    admin: null;
-} | {
-    user: null;
-} | {
-    guest: null;
-}): UserRole {
+function from_candid_UserRole(_uploadFile, _downloadFile, value) {
     return "admin" in value ? UserRole.admin : "user" in value ? UserRole.user : "guest" in value ? UserRole.guest : value;
 }
-function to_candid_UserRole_n1(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: UserRole): _UserRole {
-    return to_candid_variant_n2(_uploadFile, _downloadFile, value);
+function to_candid_UserRole(_uploadFile, _downloadFile, value) {
+    return value == UserRole.admin ? { admin: null } : value == UserRole.user ? { user: null } : value == UserRole.guest ? { guest: null } : value;
 }
-function to_candid_variant_n2(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: UserRole): {
-    admin: null;
-} | {
-    user: null;
-} | {
-    guest: null;
-} {
-    return value == UserRole.admin ? {
-        admin: null
-    } : value == UserRole.user ? {
-        user: null
-    } : value == UserRole.guest ? {
-        guest: null
-    } : value;
+function from_candid_opt_UserProfile(_uploadFile, _downloadFile, value) {
+    return value.length === 0 ? null : value[0];
+}
+function from_candid_variant_ok_err(_uploadFile, _downloadFile, value) {
+    return "ok" in value ? { __kind__: "ok", ok: value.ok } : "err" in value ? { __kind__: "err", err: value.err } : value;
+}
+function from_candid_DirectMessage(m) {
+    return {
+        id: m.id,
+        sender: m.sender,
+        recipient: m.recipient,
+        content: m.content,
+        attachmentUrl: m.attachmentUrl.length === 0 ? null : m.attachmentUrl[0],
+        timestamp: m.timestamp,
+    };
 }
 export interface CreateActorOptions {
     agent?: Agent;

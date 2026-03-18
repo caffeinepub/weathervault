@@ -21,21 +21,27 @@ export interface TransformationInput {
     context: Uint8Array;
     response: http_request_result;
 }
-export interface Message {
+export interface UserProfile {
+    name: string;
+}
+export interface DirectMessage {
     id: string;
+    sender: Principal;
+    recipient: Principal;
     content: string;
-    sender: string;
-    conversationId: string;
+    attachmentUrl: string | null;
     timestamp: bigint;
 }
-export interface Conversation {
-    id: string;
-    name: string;
+export interface ConversationSummary {
+    user: Principal;
+    userName: string;
     lastMessage: string;
     lastTimestamp: bigint;
 }
-export interface UserProfile {
-    name: string;
+export interface InviteCode {
+    code: string;
+    created: bigint;
+    used: boolean;
 }
 export interface http_header {
     value: string;
@@ -55,17 +61,28 @@ export interface backendInterface {
         __kind__: "err";
         err: string;
     }>;
-    createConversation(name: string): Promise<string>;
+    createInviteCode(code: string): Promise<void>;
     fetchWeather(lat: number, lon: number): Promise<string>;
-    getCallerUserProfile(): Promise<UserProfile | null>;
+    getAllUsers(): Promise<Array<[Principal, UserProfile]>>;
     getCallerUserRole(): Promise<UserRole>;
-    getConversations(): Promise<Array<Conversation>>;
-    getMessages(conversationId: string): Promise<Array<Message>>;
-    getUserProfile(user: Principal): Promise<UserProfile | null>;
-    init(): Promise<void>;
+    getDirectMessages(otherUser: Principal): Promise<Array<DirectMessage>>;
+    getInviteCodes(): Promise<Array<InviteCode>>;
+    getMyConversations(): Promise<Array<ConversationSummary>>;
+    getMyProfile(): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
-    saveCallerUserProfile(profile: UserProfile): Promise<void>;
-    sendMessage(conversationId: string, sender: string, content: string): Promise<string>;
+    registerWithInvite(inviteCode: string, username: string): Promise<{
+        __kind__: "ok";
+        ok: null;
+    } | {
+        __kind__: "err";
+        err: string;
+    }>;
+    sendDirectMessage(recipient: Principal, content: string, attachmentUrl: string | null): Promise<string>;
     transform(input: TransformationInput): Promise<TransformationOutput>;
+    updateMyProfile(profile: UserProfile): Promise<void>;
     verifyPin(pinInput: string): Promise<boolean>;
+    _caffeineStorageCreateCertificate(blobHash: string): Promise<{
+        method: string;
+        blob_hash: string;
+    }>;
 }

@@ -1,13 +1,22 @@
-import { ArrowLeft, KeyRound, MessageCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  KeyRound,
+  MessageCircle,
+  Plus,
+  Settings,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
-import type { Conversation } from "../backend.d";
+import type { ConversationSummary } from "../backend.d";
 import ChangePinModal from "../components/ChangePinModal";
-import { useConversations } from "../hooks/useQueries";
+import { useMyConversations } from "../hooks/useQueries";
 
 interface ChatListScreenProps {
   onBack: () => void;
-  onSelectConversation: (conv: Conversation) => void;
+  onSelectConversation: (conv: ConversationSummary) => void;
+  onNewConversation: () => void;
+  onOpenInviteManagement: () => void;
+  isAdmin: boolean;
 }
 
 function getAvatarColor(name: string): string {
@@ -24,6 +33,7 @@ function getAvatarColor(name: string): string {
 
 function formatTimestamp(ts: bigint): string {
   const ms = Number(ts) / 1_000_000;
+  if (ms === 0) return "";
   const d = new Date(ms);
   const now = new Date();
   const diff = now.getTime() - d.getTime();
@@ -34,48 +44,17 @@ function formatTimestamp(ts: bigint): string {
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-const SAMPLE_CONVS: Conversation[] = [
-  {
-    id: "1",
-    name: "Alice Johnson",
-    lastMessage: "Hey! Are you coming tonight? 🎉",
-    lastTimestamp: BigInt(Date.now() - 3 * 60_000) * BigInt(1_000_000),
-  },
-  {
-    id: "2",
-    name: "Bob Smith",
-    lastMessage: "The files are ready, check them out.",
-    lastTimestamp: BigInt(Date.now() - 25 * 60_000) * BigInt(1_000_000),
-  },
-  {
-    id: "3",
-    name: "Clara Wilson",
-    lastMessage: "Sounds good! See you at 8.",
-    lastTimestamp: BigInt(Date.now() - 2 * 3_600_000) * BigInt(1_000_000),
-  },
-  {
-    id: "4",
-    name: "David Park",
-    lastMessage: "Thanks for the update 👍",
-    lastTimestamp: BigInt(Date.now() - 5 * 3_600_000) * BigInt(1_000_000),
-  },
-  {
-    id: "5",
-    name: "Emma Torres",
-    lastMessage: "Can we talk later?",
-    lastTimestamp: BigInt(Date.now() - 86_400_000) * BigInt(1_000_000),
-  },
-];
-
 export default function ChatListScreen({
   onBack,
   onSelectConversation,
+  onNewConversation,
+  onOpenInviteManagement,
+  isAdmin,
 }: ChatListScreenProps) {
-  const { data: conversations, isLoading } = useConversations();
+  const { data: conversations, isLoading } = useMyConversations();
   const [changePinOpen, setChangePinOpen] = useState(false);
 
-  const displayConvs: Conversation[] =
-    conversations && conversations.length > 0 ? conversations : SAMPLE_CONVS;
+  const displayConvs: ConversationSummary[] = conversations ?? [];
 
   return (
     <motion.div
@@ -104,15 +83,37 @@ export default function ChatListScreen({
           </button>
           <h1 className="text-white font-bold text-xl">Messages</h1>
         </div>
-        <button
-          type="button"
-          data-ocid="chats.change_pin.open_modal_button"
-          onClick={() => setChangePinOpen(true)}
-          className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
-          title="Change PIN"
-        >
-          <KeyRound size={18} />
-        </button>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              data-ocid="chats.open_modal_button"
+              onClick={onOpenInviteManagement}
+              className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+              title="Manage Invites"
+            >
+              <Settings size={18} />
+            </button>
+          )}
+          <button
+            type="button"
+            data-ocid="chats.secondary_button"
+            onClick={onNewConversation}
+            className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+            title="New Chat"
+          >
+            <Plus size={18} />
+          </button>
+          <button
+            type="button"
+            data-ocid="chats.change_pin.open_modal_button"
+            onClick={() => setChangePinOpen(true)}
+            className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+            title="Change PIN"
+          >
+            <KeyRound size={18} />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -134,16 +135,19 @@ export default function ChatListScreen({
         ) : displayConvs.length === 0 ? (
           <div
             data-ocid="chats.empty_state"
-            className="flex flex-col items-center justify-center h-64 gap-4 text-muted-foreground"
+            className="flex flex-col items-center justify-center h-64 gap-4 text-muted-foreground px-8 text-center"
           >
             <MessageCircle size={48} className="opacity-30" />
-            <p className="text-sm">No conversations yet</p>
+            <p className="text-sm">No conversations yet.</p>
+            <p className="text-xs opacity-70">
+              Tap the + button to start a new chat with a friend.
+            </p>
           </div>
         ) : (
           <ul data-ocid="chats.list">
             {displayConvs.map((conv, idx) => (
               <motion.li
-                key={conv.id}
+                key={conv.user.toText()}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: idx * 0.05 }}
@@ -156,21 +160,21 @@ export default function ChatListScreen({
                 >
                   <div
                     className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0"
-                    style={{ background: getAvatarColor(conv.name) }}
+                    style={{ background: getAvatarColor(conv.userName) }}
                   >
-                    {conv.name.charAt(0).toUpperCase()}
+                    {conv.userName.charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0 text-left">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-foreground text-sm">
-                        {conv.name}
+                        {conv.userName}
                       </span>
                       <span className="text-xs text-muted-foreground flex-shrink-0 ml-2">
                         {formatTimestamp(conv.lastTimestamp)}
                       </span>
                     </div>
                     <p className="text-muted-foreground text-sm truncate mt-0.5">
-                      {conv.lastMessage}
+                      {conv.lastMessage || "Start a conversation"}
                     </p>
                   </div>
                 </button>

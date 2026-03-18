@@ -1,44 +1,33 @@
 import OutCall "http-outcalls/outcall";
 import Text "mo:core/Text";
-import Float "mo:core/Float";
 import Array "mo:core/Array";
 import Order "mo:core/Order";
 import Map "mo:core/Map";
 import Principal "mo:core/Principal";
-import Blob "mo:core/Blob";
 import Time "mo:core/Time";
-import Iter "mo:core/Iter";
-import Runtime "mo:core/Runtime";
 import Int "mo:core/Int";
+import Runtime "mo:core/Runtime";
 import MixinAuthorization "authorization/MixinAuthorization";
 import AccessControl "authorization/access-control";
+import BlobStorageMixin "blob-storage/Mixin";
+import InviteLinks "invite-links/invite-links-module";
 
 actor {
-  // Initialize the access control system
   let accessControlState = AccessControl.initState();
   include MixinAuthorization(accessControlState);
+  include BlobStorageMixin();
 
-  // User Profile type
-  public type UserProfile = {
-    name : Text;
-  };
+  let inviteLinksState = InviteLinks.initState();
 
-  let userProfiles = Map.empty<Principal, UserProfile>();
-
-  type Conversation = {
+  // Legacy types kept for upgrade compatibility (previously stored in stable state)
+  type _LegacyConversation = {
     id : Text;
     name : Text;
     lastMessage : Text;
     lastTimestamp : Int;
   };
 
-  module Conversation {
-    public func compare(c1 : Conversation, c2 : Conversation) : Order.Order {
-      Int.compare(c2.lastTimestamp, c1.lastTimestamp);
-    };
-  };
-
-  type Message = {
+  type _LegacyMessage = {
     id : Text;
     conversationId : Text;
     sender : Text;
@@ -46,49 +35,41 @@ actor {
     timestamp : Int;
   };
 
-  module Message {
-    public func compare(m1 : Message, m2 : Message) : Order.Order {
-      Int.compare(m1.timestamp, m2.timestamp);
-    };
+  // These MUST remain declared to preserve upgrade compatibility with previous version
+  let conversations = Map.empty<Text, _LegacyConversation>();
+  let messages = Map.empty<Text, _LegacyMessage>();
+
+  public type UserProfile = {
+    name : Text;
   };
 
-  let conversations = Map.empty<Text, Conversation>();
-  let messages = Map.empty<Text, Message>();
+  let userProfiles = Map.empty<Principal, UserProfile>();
 
-  var pin = "1234";
+  public type DirectMessage = {
+    id : Text;
+    sender : Principal;
+    recipient : Principal;
+    content : Text;
+    attachmentUrl : ?Text;
+    timestamp : Int;
+  };
 
-  // Transformation delegation
-  public query ({ caller }) func transform(input : OutCall.TransformationInput) : async OutCall.TransformationOutput {
+  public type ConversationSummary = {
+    user : Principal;
+    userName : Text;
+    lastMessage : Text;
+    lastTimestamp : Int;
+  };
+
+  let directMessages = Map.empty<Text, DirectMessage>();
+
+  var pin = "2613";
+
+  public query func transform(input : OutCall.TransformationInput) : async OutCall.TransformationOutput {
     OutCall.transform(input);
   };
 
-  // User Profile Management
-  public query ({ caller }) func getCallerUserProfile() : async ?UserProfile {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can view profiles");
-    };
-    userProfiles.get(caller);
-  };
-
-  public query ({ caller }) func getUserProfile(user : Principal) : async ?UserProfile {
-    if (caller != user and not AccessControl.isAdmin(accessControlState, caller)) {
-      Runtime.trap("Unauthorized: Can only view your own profile");
-    };
-    userProfiles.get(user);
-  };
-
-  public shared ({ caller }) func saveCallerUserProfile(profile : UserProfile) : async () {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can save profiles");
-    };
-    userProfiles.add(caller, profile);
-  };
-
-  // PIN Management
-  public query ({ caller }) func verifyPin(pinInput : Text) : async Bool {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can verify PIN");
-    };
+  public query func verifyPin(pinInput : Text) : async Bool {
     pinInput == pin;
   };
 
@@ -99,170 +80,137 @@ actor {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
       Runtime.trap("Unauthorized: Only users can change PIN");
     };
-    if (oldPin != pin) { return (#err("Incorrect old PIN")) };
+    if (oldPin != pin) { return #err("Incorrect old PIN") };
     pin := newPin;
     #ok(());
   };
 
-  // Chat functions
-  public query ({ caller }) func getConversations() : async [Conversation] {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can view conversations");
+  public shared ({ caller }) func createInviteCode(code : Text) : async () {
+    if (not AccessControl.isAdmin(accessControlState, caller)) {
+      Runtime.trap("Unauthorized: Only admins can create invite codes");
     };
-    conversations.values().toArray().sort();
+    InviteLinks.generateInviteCode(inviteLinksState, code);
   };
 
-  public query ({ caller }) func getMessages(conversationId : Text) : async [Message] {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can view messages");
+  public query ({ caller }) func getInviteCodes() : async [InviteLinks.InviteCode] {
+    if (not AccessControl.isAdmin(accessControlState, caller)) {
+      Runtime.trap("Unauthorized: Only admins can view invite codes");
     };
-    messages.values().filter(
-      func(msg) { msg.conversationId == conversationId }
-    ).toArray().sort();
+    InviteLinks.getInviteCodes(inviteLinksState);
   };
 
-  public shared ({ caller }) func sendMessage(conversationId : Text, sender : Text, content : Text) : async Text {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can send messages");
+  public shared ({ caller }) func registerWithInvite(inviteCode : Text, username : Text) : async {
+    #ok : ();
+    #err : Text;
+  } {
+    if (caller.isAnonymous()) { return #err("Must be logged in to register") };
+    switch (accessControlState.userRoles.get(caller)) {
+      case (?_) { return #err("Already registered") };
+      case (null) {};
     };
-    switch (conversations.get(conversationId)) {
-      case (null) { Runtime.trap("Conversation does not exist") };
-      case (?conv) {
-        let messageId = Time.now().toText();
-        let newMessage = {
-          id = messageId;
-          conversationId;
-          sender;
-          content;
-          timestamp = Time.now();
-        };
-        messages.add(messageId, newMessage);
-
-        let updatedConv = {
-          conv with
-          lastMessage = content;
-          lastTimestamp = Time.now();
-        };
-        conversations.add(conversationId, updatedConv);
-        messageId;
+    switch (inviteLinksState.inviteCodes.get(inviteCode)) {
+      case (null) { return #err("Invalid invite code") };
+      case (?invite) {
+        if (invite.used) { return #err("Invite code already used") };
+        let updatedInvite : InviteLinks.InviteCode = { invite with used = true };
+        inviteLinksState.inviteCodes.add(inviteCode, updatedInvite);
+        accessControlState.userRoles.add(caller, #user);
+        userProfiles.add(caller, { name = username });
+        #ok(());
       };
     };
   };
 
-  public shared ({ caller }) func createConversation(name : Text) : async Text {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can create conversations");
-    };
-    let conversationId = name.toLower();
-    let newConv = {
-      id = conversationId;
-      name;
-      lastMessage = "";
-      lastTimestamp = Time.now();
-    };
-    conversations.add(conversationId, newConv);
-    conversationId;
+  public query ({ caller }) func getMyProfile() : async ?UserProfile {
+    userProfiles.get(caller);
   };
 
-  // Weather
+  public shared ({ caller }) func updateMyProfile(profile : UserProfile) : async () {
+    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
+      Runtime.trap("Unauthorized: Only users can update profiles");
+    };
+    userProfiles.add(caller, profile);
+  };
+
+  public query ({ caller }) func getAllUsers() : async [(Principal, UserProfile)] {
+    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
+      Runtime.trap("Unauthorized: Only users can list users");
+    };
+    userProfiles.entries().toArray();
+  };
+
+  public shared ({ caller }) func sendDirectMessage(recipient : Principal, content : Text, attachmentUrl : ?Text) : async Text {
+    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
+      Runtime.trap("Unauthorized: Only users can send messages");
+    };
+    let msgId = Time.now().toText() # "|" # caller.toText();
+    let msg : DirectMessage = {
+      id = msgId;
+      sender = caller;
+      recipient;
+      content;
+      attachmentUrl;
+      timestamp = Time.now();
+    };
+    directMessages.add(msgId, msg);
+    msgId;
+  };
+
+  public query ({ caller }) func getDirectMessages(otherUser : Principal) : async [DirectMessage] {
+    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
+      Runtime.trap("Unauthorized: Only users can view messages");
+    };
+    directMessages.values().filter(func(msg : DirectMessage) : Bool {
+      (msg.sender == caller and msg.recipient == otherUser) or
+      (msg.sender == otherUser and msg.recipient == caller)
+    }).toArray().sort(func(a : DirectMessage, b : DirectMessage) : Order.Order {
+      Int.compare(a.timestamp, b.timestamp);
+    });
+  };
+
+  public query ({ caller }) func getMyConversations() : async [ConversationSummary] {
+    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
+      Runtime.trap("Unauthorized: Only users can view conversations");
+    };
+    let sorted = directMessages.values().filter(func(msg : DirectMessage) : Bool {
+      msg.sender == caller or msg.recipient == caller
+    }).toArray().sort(func(a : DirectMessage, b : DirectMessage) : Order.Order {
+      Int.compare(b.timestamp, a.timestamp);
+    });
+
+    let seen = Map.empty<Principal, Bool>();
+    var convos : [ConversationSummary] = [];
+    for (msg in sorted.vals()) {
+      let other = if (msg.sender == caller) { msg.recipient } else { msg.sender };
+      switch (seen.get(other)) {
+        case (?_) {};
+        case (null) {
+          seen.add(other, true);
+          let userName = switch (userProfiles.get(other)) {
+            case (?p) { p.name };
+            case (null) { other.toText() };
+          };
+          let entry : ConversationSummary = {
+            user = other;
+            userName = userName;
+            lastMessage = msg.content;
+            lastTimestamp = msg.timestamp;
+          };
+          convos := convos.concat([entry]);
+        };
+      };
+    };
+    convos;
+  };
+
   public shared ({ caller }) func fetchWeather(lat : Float, lon : Float) : async Text {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
       Runtime.trap("Unauthorized: Only users can fetch weather");
     };
     let apiKey = "YOUR_API_KEY_HERE";
     let url = "https://api.openweathermap.org/data/2.5/weather?lat=" # lat.toText() #
       "&lon=" # lon.toText() #
       "&appid=" # apiKey;
-
     await OutCall.httpGetRequest(url, [], transform);
-  };
-
-  // Init persistent state with seeded conversations - Admin only
-  public shared ({ caller }) func init() : async () {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #admin))) {
-      Runtime.trap("Unauthorized: Only admins can initialize data");
-    };
-    
-    // Seed conversations
-    let conv1 = {
-      id = "alice";
-      name = "Alice";
-      lastMessage = "Hi there!";
-      lastTimestamp = Time.now() - 2000000000;
-    };
-    conversations.add(conv1.id, conv1);
-
-    let conv2 = {
-      id = "bob";
-      name = "Bob";
-      lastMessage = "Hello!";
-      lastTimestamp = Time.now() - 1000000000;
-    };
-    conversations.add(conv2.id, conv2);
-
-    let conv3 = {
-      id = "carol";
-      name = "Carol";
-      lastMessage = "Hey!";
-      lastTimestamp = Time.now();
-    };
-    conversations.add(conv3.id, conv3);
-
-    // Seed messages for Alice
-    let msg1 = {
-      id = "msg1";
-      conversationId = "alice";
-      sender = "Alice";
-      content = "Hi there!";
-      timestamp = Time.now() - 2000000000;
-    };
-    messages.add(msg1.id, msg1);
-
-    let msg2 = {
-      id = "msg2";
-      conversationId = "alice";
-      sender = "You";
-      content = "Hello Alice!";
-      timestamp = Time.now() - 1900000000;
-    };
-    messages.add(msg2.id, msg2);
-
-    // Seed messages for Bob
-    let msg3 = {
-      id = "msg3";
-      conversationId = "bob";
-      sender = "Bob";
-      content = "Hello!";
-      timestamp = Time.now() - 1000000000;
-    };
-    messages.add(msg3.id, msg3);
-
-    let msg4 = {
-      id = "msg4";
-      conversationId = "bob";
-      sender = "You";
-      content = "Hi Bob!";
-      timestamp = Time.now() - 900000000;
-    };
-    messages.add(msg4.id, msg4);
-
-    // Seed messages for Carol
-    let msg5 = {
-      id = "msg5";
-      conversationId = "carol";
-      sender = "Carol";
-      content = "Hey!";
-      timestamp = Time.now() - 100000000;
-    };
-    messages.add(msg5.id, msg5);
-
-    let msg6 = {
-      id = "msg6";
-      conversationId = "carol";
-      sender = "You";
-      content = "Hey Carol!";
-      timestamp = Time.now();
-    };
-    messages.add(msg6.id, msg6);
   };
 };

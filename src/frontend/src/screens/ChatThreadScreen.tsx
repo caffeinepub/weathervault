@@ -1,11 +1,17 @@
-import { ArrowLeft, Send } from "lucide-react";
+import type { Principal } from "@icp-sdk/core/principal";
+import { ArrowLeft, Paperclip, Send, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import type { Conversation, Message } from "../backend.d";
-import { useMessages, useSendMessage } from "../hooks/useQueries";
+import { useInternetIdentity } from "../hooks/useInternetIdentity";
+import {
+  useDirectMessages,
+  useMyProfile,
+  useSendDirectMessage,
+} from "../hooks/useQueries";
 
 interface ChatThreadScreenProps {
-  conversation: Conversation;
+  otherUser: Principal;
+  userName: string;
   onBack: () => void;
 }
 
@@ -29,57 +35,23 @@ function formatTime(ts: bigint): string {
   });
 }
 
-const BASE_SAMPLE_MESSAGES: Omit<Message, "conversationId">[] = [
-  {
-    id: "1",
-    sender: "Alice Johnson",
-    content: "Hey! Are you free this evening?",
-    timestamp: BigInt(Date.now() - 60 * 60_000) * BigInt(1_000_000),
-  },
-  {
-    id: "2",
-    sender: "Me",
-    content: "Yeah! What's up? 😊",
-    timestamp: BigInt(Date.now() - 58 * 60_000) * BigInt(1_000_000),
-  },
-  {
-    id: "3",
-    sender: "Alice Johnson",
-    content: "We're having a small get-together at my place. You should come!",
-    timestamp: BigInt(Date.now() - 55 * 60_000) * BigInt(1_000_000),
-  },
-  {
-    id: "4",
-    sender: "Me",
-    content: "That sounds amazing! What time?",
-    timestamp: BigInt(Date.now() - 30 * 60_000) * BigInt(1_000_000),
-  },
-  {
-    id: "5",
-    sender: "Alice Johnson",
-    content: "Hey! Are you coming tonight? 🎉",
-    timestamp: BigInt(Date.now() - 3 * 60_000) * BigInt(1_000_000),
-  },
-];
-
 export default function ChatThreadScreen({
-  conversation,
+  otherUser,
+  userName,
   onBack,
 }: ChatThreadScreenProps) {
   const [inputText, setInputText] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const { data: messages, isLoading } = useMessages(conversation.id);
-  const { mutateAsync: sendMessage, isPending: isSending } = useSendMessage();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { data: messages, isLoading } = useDirectMessages(otherUser);
+  const { mutateAsync: sendMessage, isPending: isSending } =
+    useSendDirectMessage();
+  const { data: myProfile } = useMyProfile();
+  const { identity } = useInternetIdentity();
+  const myPrincipal = identity?.getPrincipal().toText() ?? "";
 
-  const displayMessages: Message[] =
-    messages && messages.length > 0
-      ? messages
-      : BASE_SAMPLE_MESSAGES.map((m) => ({
-          ...m,
-          conversationId: conversation.id,
-        }));
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally scroll when messages reference changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -88,8 +60,13 @@ export default function ChatThreadScreen({
     const text = inputText.trim();
     if (!text || isSending) return;
     setInputText("");
+    setSelectedFile(null);
     try {
-      await sendMessage({ conversationId: conversation.id, content: text });
+      await sendMessage({
+        recipient: otherUser,
+        content: text,
+        attachmentUrl: null,
+      });
     } catch {
       // silently ignore
     }
@@ -100,6 +77,11 @@ export default function ChatThreadScreen({
       e.preventDefault();
       handleSend();
     }
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    setSelectedFile(file);
   }
 
   return (
@@ -128,15 +110,15 @@ export default function ChatThreadScreen({
         </button>
         <div
           className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0"
-          style={{ background: getAvatarColor(conversation.name) }}
+          style={{ background: getAvatarColor(userName) }}
         >
-          {conversation.name.charAt(0)}
+          {userName.charAt(0).toUpperCase()}
         </div>
         <div>
           <h2 className="text-white font-bold text-base leading-tight">
-            {conversation.name}
+            {userName}
           </h2>
-          <p className="text-white/60 text-xs">Online</p>
+          <p className="text-white/60 text-xs">Messages</p>
         </div>
       </div>
 
@@ -155,10 +137,29 @@ export default function ChatThreadScreen({
               </div>
             ))}
           </div>
+        ) : messages && messages.length === 0 ? (
+          <div
+            data-ocid="thread.empty_state"
+            className="flex flex-col items-center justify-center flex-1 gap-3 text-muted-foreground"
+          >
+            <div
+              className="w-14 h-14 rounded-full flex items-center justify-center text-white font-bold text-2xl"
+              style={{ background: getAvatarColor(userName) }}
+            >
+              {userName.charAt(0).toUpperCase()}
+            </div>
+            <p className="text-sm font-medium text-foreground">{userName}</p>
+            <p className="text-xs opacity-70">
+              Send a message to start chatting
+            </p>
+          </div>
         ) : (
           <AnimatePresence initial={false}>
-            {displayMessages.map((msg, idx) => {
-              const isMe = msg.sender === "Me";
+            {(messages ?? []).map((msg, idx) => {
+              const isMe = myPrincipal
+                ? msg.sender.toText() === myPrincipal
+                : false;
+              const displayName = isMe ? (myProfile?.name ?? "Me") : userName;
               return (
                 <motion.div
                   key={msg.id}
@@ -169,13 +170,20 @@ export default function ChatThreadScreen({
                   className={`flex ${isMe ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[75%] flex flex-col ${isMe ? "items-end" : "items-start"}`}
+                    className={`max-w-[75%] flex flex-col ${
+                      isMe ? "items-end" : "items-start"
+                    }`}
                   >
+                    {!isMe && (
+                      <span className="text-xs text-muted-foreground mb-1 px-1">
+                        {displayName}
+                      </span>
+                    )}
                     <div
                       className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
                         isMe
                           ? "text-white rounded-br-sm"
-                          : "bg-white text-foreground rounded-bl-sm shadow-card"
+                          : "bg-white text-foreground rounded-bl-sm shadow-sm"
                       }`}
                       style={
                         isMe
@@ -186,6 +194,16 @@ export default function ChatThreadScreen({
                           : {}
                       }
                     >
+                      {msg.attachmentUrl && (
+                        <a
+                          href={msg.attachmentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block text-xs underline mb-1 opacity-80"
+                        >
+                          📎 Attachment
+                        </a>
+                      )}
                       {msg.content}
                     </div>
                     <span className="text-xs text-muted-foreground mt-1 px-1">
@@ -200,7 +218,48 @@ export default function ChatThreadScreen({
         <div ref={bottomRef} />
       </div>
 
+      {/* File preview badge */}
+      <AnimatePresence>
+        {selectedFile && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            className="flex-shrink-0 px-4 py-2 flex items-center gap-2 border-t border-border bg-muted/50"
+          >
+            <Paperclip size={14} className="text-muted-foreground" />
+            <span className="text-xs text-foreground truncate flex-1">
+              {selectedFile.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedFile(null)}
+              className="text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X size={14} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="flex-shrink-0 px-4 pb-6 pt-2 flex items-end gap-3 border-t border-border bg-background">
+        {/* Hidden file input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          onChange={handleFileChange}
+          accept="image/*,video/*,application/pdf,.doc,.docx,.txt"
+        />
+        <button
+          type="button"
+          data-ocid="thread.upload_button"
+          onClick={() => fileInputRef.current?.click()}
+          className="w-10 h-10 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex-shrink-0"
+          title="Attach file"
+        >
+          <Paperclip size={18} />
+        </button>
         <textarea
           data-ocid="thread.textarea"
           value={inputText}

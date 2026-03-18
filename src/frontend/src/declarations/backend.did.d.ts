@@ -10,19 +10,6 @@ import type { ActorMethod } from '@icp-sdk/core/agent';
 import type { IDL } from '@icp-sdk/core/candid';
 import type { Principal } from '@icp-sdk/core/principal';
 
-export interface Conversation {
-  'id' : string,
-  'name' : string,
-  'lastMessage' : string,
-  'lastTimestamp' : bigint,
-}
-export interface Message {
-  'id' : string,
-  'content' : string,
-  'sender' : string,
-  'conversationId' : string,
-  'timestamp' : bigint,
-}
 export interface TransformationInput {
   'context' : Uint8Array,
   'response' : http_request_result,
@@ -42,6 +29,25 @@ export interface http_request_result {
   'body' : Uint8Array,
   'headers' : Array<http_header>,
 }
+export interface DirectMessage {
+  'id' : string,
+  'sender' : Principal,
+  'recipient' : Principal,
+  'content' : string,
+  'attachmentUrl' : [] | [string],
+  'timestamp' : bigint,
+}
+export interface ConversationSummary {
+  'user' : Principal,
+  'userName' : string,
+  'lastMessage' : string,
+  'lastTimestamp' : bigint,
+}
+export interface InviteCode {
+  'code' : string,
+  'created' : bigint,
+  'used' : boolean,
+}
 export interface _SERVICE {
   '_initializeAccessControlWithSecret' : ActorMethod<[string], undefined>,
   'assignCallerUserRole' : ActorMethod<[Principal, UserRole], undefined>,
@@ -50,18 +56,23 @@ export interface _SERVICE {
     { 'ok' : null } |
       { 'err' : string }
   >,
-  'createConversation' : ActorMethod<[string], string>,
+  'createInviteCode' : ActorMethod<[string], undefined>,
   'fetchWeather' : ActorMethod<[number, number], string>,
-  'getCallerUserProfile' : ActorMethod<[], [] | [UserProfile]>,
+  'getAllUsers' : ActorMethod<[], Array<[Principal, UserProfile]>>,
   'getCallerUserRole' : ActorMethod<[], UserRole>,
-  'getConversations' : ActorMethod<[], Array<Conversation>>,
-  'getMessages' : ActorMethod<[string], Array<Message>>,
-  'getUserProfile' : ActorMethod<[Principal], [] | [UserProfile]>,
-  'init' : ActorMethod<[], undefined>,
+  'getDirectMessages' : ActorMethod<[Principal], Array<DirectMessage>>,
+  'getInviteCodes' : ActorMethod<[], Array<InviteCode>>,
+  'getMyConversations' : ActorMethod<[], Array<ConversationSummary>>,
+  'getMyProfile' : ActorMethod<[], [] | [UserProfile]>,
   'isCallerAdmin' : ActorMethod<[], boolean>,
-  'saveCallerUserProfile' : ActorMethod<[UserProfile], undefined>,
-  'sendMessage' : ActorMethod<[string, string, string], string>,
+  'registerWithInvite' : ActorMethod<
+    [string, string],
+    { 'ok' : null } |
+      { 'err' : string }
+  >,
+  'sendDirectMessage' : ActorMethod<[Principal, string, [] | [string]], string>,
   'transform' : ActorMethod<[TransformationInput], TransformationOutput>,
+  'updateMyProfile' : ActorMethod<[UserProfile], undefined>,
   'verifyPin' : ActorMethod<[string], boolean>,
 }
 export declare const idlService: IDL.ServiceClass;
